@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E1420">
+<meta name="description" content="Jmění — soukromý přehled investic (ETF, spořicí účty, dluhopisy, DIP) na jednom místě.">
+<title>Jmění</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+/* ============ Tokens ============ */
+:root {
+  --ink: #0E1420;          /* app background, deep blue-black */
+  --panel: #171F2E;        /* cards */
+  --panel-2: #1E2839;      /* raised elements, inputs */
+  --line: #2A3547;         /* hairlines */
+  --text: #E9EDF5;
+  --muted: #8B95A9;
+  --gold: #E3B341;         /* koruna gold — primary accent */
+  --gold-dim: #9C7E35;
+  --up: #4CC38A;
+  --down: #F0637A;
+  --radius: 14px;
+  --tap: 44px;             /* minimum touch target */
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--text);
+  font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
+}
+
+/* Display numerals: serif oldstyle figures, the "engraved ledger" signature */
+.ledger-num {
+  font-family: Georgia, "Times New Roman", serif;
+  letter-spacing: -0.01em;
+  font-weight: 400;
+}
+
+button { font: inherit; color: inherit; }
+input, select, textarea { font: inherit; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+
+/* ============ Header ============ */
+header {
+  display: flex; align-items: baseline; justify-content: space-between;
+  padding: 18px 18px 6px;
+}
+header h1 {
+  margin: 0; font-size: 17px; letter-spacing: 0.14em; text-transform: uppercase;
+  font-weight: 600; color: var(--gold);
+}
+header .date { color: var(--muted); font-size: 13px; }
+
+/* ============ Layout ============ */
+main { padding: 8px 14px 20px; max-width: 640px; margin: 0 auto; }
+.view { display: none; }
+.view.active { display: block; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.card h2 {
+  margin: 0 0 10px; font-size: 12px; font-weight: 600;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
+}
+
+/* ============ Hero (Přehled) ============ */
+.hero { position: relative; overflow: hidden; }
+.hero .total {
+  font-size: 44px; line-height: 1.05; margin: 2px 0 0;
+}
+.hero .total .cur { font-size: 20px; color: var(--muted); margin-left: 6px; }
+.hero .pl { margin-top: 6px; font-size: 15px; }
+.hero .pl .abs { margin-right: 8px; }
+.hero .pl.up .abs, .hero .pl.up .pct { color: var(--up); }
+.hero .pl.down .abs, .hero .pl.down .pct { color: var(--down); }
+.hero .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.hero .rule { height: 1px; background: linear-gradient(90deg, var(--gold), transparent); margin: 14px 0 10px; }
+.sparkline { width: 100%; height: 56px; display: block; }
+.sparkline polyline { fill: none; stroke: var(--gold); stroke-width: 2; }
+.sparkline .fill { fill: rgba(227,179,65,0.10); stroke: none; }
+
+/* Base currency segmented control */
+.hero-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.hero-head h2 { margin: 0; }
+.seg { display: flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.seg button {
+  border: none; background: none; color: var(--muted); cursor: pointer;
+  padding: 5px 12px; font-size: 13px; min-height: 30px;
+}
+.seg button.active { background: var(--gold); color: #10131A; font-weight: 600; }
+
+/* Allocation stacked bar */
+.alloc-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--panel-2); }
+.alloc-bar span { display: block; height: 100%; min-width: 2px; }
+.legend { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.legend .item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.legend .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.legend .val { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Platform breakdown */
+.plat-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.plat-row:last-child { border-bottom: none; }
+.plat-row .v { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ============ Buttons ============ */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--tap); padding: 0 18px;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
+  color: var(--text); cursor: pointer; font-size: 15px;
+}
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--gold); border-color: var(--gold); color: #10131A; font-weight: 600; }
+.btn.danger { color: var(--down); border-color: rgba(240,99,122,0.4); background: transparent; }
+.btn.block { width: 100%; }
+.btn[disabled] { opacity: 0.5; pointer-events: none; }
+.btn-row { display: flex; gap: 10px; margin: 4px 0 12px; }
+.btn-row .btn { flex: 1; }
+
+/* ============ Holdings list ============ */
+.group-title {
+  display: flex; align-items: center; gap: 8px;
+  margin: 18px 4px 8px; font-size: 12px; font-weight: 600;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
+}
+.group-title .dot { width: 8px; height: 8px; border-radius: 50%; }
+.group-title .sum { margin-left: auto; color: var(--muted); letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+
+.holding {
+  width: 100%; text-align: left;
+  display: flex; align-items: center; gap: 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 14px; margin-bottom: 8px; cursor: pointer;
+}
+.holding .info { min-width: 0; flex: 1; }
+.holding .name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.holding .meta { color: var(--muted); font-size: 12.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.holding .nums { text-align: right; flex: none; }
+.holding .value { font-size: 15px; font-variant-numeric: tabular-nums; }
+.holding .delta { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.holding .delta.up { color: var(--up); }
+.holding .delta.down { color: var(--down); }
+.badge {
+  display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 8px;
+  background: rgba(240,99,122,0.15); color: var(--down); margin-left: 6px; vertical-align: 1px;
+}
+
+/* Empty state */
+.empty { text-align: center; padding: 40px 16px; color: var(--muted); }
+.empty .coin { font-size: 40px; display: block; margin-bottom: 10px; }
+.empty p { margin: 0 0 18px; }
+
+/* ============ History ============ */
+.chart { width: 100%; height: 180px; display: block; }
+.chart .axis-label { fill: var(--muted); font-size: 10px; font-family: inherit; }
+.chart polyline { fill: none; stroke: var(--gold); stroke-width: 2; }
+.chart .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+.snap-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.snap-row:last-child { border-bottom: none; }
+.snap-row .d { color: var(--muted); flex: 1; }
+.snap-row .t { font-variant-numeric: tabular-nums; }
+.snap-row .diff { font-size: 12.5px; width: 84px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.snap-row .diff.up { color: var(--up); } .snap-row .diff.down { color: var(--down); }
+.snap-row .x { background: none; border: none; color: var(--muted); font-size: 16px; padding: 4px 6px; cursor: pointer; }
+
+/* ============ Forms / Settings ============ */
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 5px; }
+.field input, .field select, .field textarea {
+  width: 100%; min-height: var(--tap);
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--text); padding: 10px 12px;
+}
+.field textarea { min-height: 60px; resize: vertical; }
+.field-row { display: flex; gap: 10px; }
+.field-row .field { flex: 1; }
+.hint { font-size: 12px; color: var(--muted); margin: -6px 0 12px; }
+
+/* ============ Modal sheet ============ */
+.sheet-backdrop {
+  position: fixed; inset: 0; background: rgba(5,8,14,0.65);
+  display: none; z-index: 40;
+}
+.sheet-backdrop.open { display: block; }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+  background: var(--panel); border-top: 1px solid var(--line);
+  border-radius: 18px 18px 0 0;
+  max-height: 88vh; overflow-y: auto;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+  transform: translateY(105%); transition: transform 0.22s ease;
+}
+.sheet.open { transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+.sheet .grip { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 2px auto 12px; }
+.sheet h3 { margin: 0 0 14px; font-size: 17px; }
+
+/* ============ Tab bar ============ */
+nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: flex; background: rgba(14,20,32,0.96);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+  backdrop-filter: blur(8px);
+}
+nav button {
+  flex: 1; min-height: 56px; background: none; border: none; cursor: pointer;
+  color: var(--muted); font-size: 11.5px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px;
+}
+nav button .ico { font-size: 19px; line-height: 1; }
+nav button.active { color: var(--gold); }
+
+/* ============ Toast ============ */
+#toast {
+  position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); z-index: 60;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 16px; font-size: 14px; max-width: 90vw;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s;
+}
+#toast.show { opacity: 1; }
+
+/* Banner (missing FX etc.) */
+.banner {
+  background: rgba(227,179,65,0.10); border: 1px solid rgba(227,179,65,0.35);
+  border-radius: 12px; padding: 10px 14px; font-size: 13.5px; margin-bottom: 12px;
+  color: var(--gold);
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Jmění</h1>
+  <span class="date" id="headerDate"></span>
+</header>
+
+<main>
+  <!-- ============ Přehled ============ -->
+  <section class="view active" id="view-overview">
+    <div id="fxBanner"></div>
+
+    <div class="card hero">
+      <div class="hero-head">
+        <h2>Celková hodnota</h2>
+        <div class="seg" id="curSeg" role="group" aria-label="Základní měna">
+          <button data-cur="CZK" class="active">Kč</button><button data-cur="EUR">€</button><button data-cur="USD">$</button>
+        </div>
+      </div>
+      <div class="total ledger-num"><span id="totalValue">0</span><span class="cur" id="totalCur">Kč</span></div>
+      <div class="pl" id="totalPl"></div>
+      <div class="sub" id="totalSub"></div>
+      <div class="rule"></div>
+      <svg class="sparkline" id="sparkline" viewBox="0 0 320 56" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn primary" id="btnRefresh">Aktualizovat ceny</button>
+      <button class="btn" id="btnAddOverview">Přidat pozici</button>
+    </div>
+
+    <div class="card" id="allocCard">
+      <h2>Rozložení podle typu</h2>
+      <div class="alloc-bar" id="allocBar"></div>
+      <div class="legend" id="allocLegend"></div>
+    </div>
+
+    <div class="card" id="platCard">
+      <h2>Podle platformy</h2>
+      <div id="platList"></div>
+    </div>
+  </section>
+
+  <!-- ============ Pozice ============ -->
+  <section class="view" id="view-holdings">
+    <div class="btn-row">
+      <button class="btn primary block" id="btnAdd">Přidat pozici</button>
+    </div>
+    <div id="holdingsList"></div>
+  </section>
+
+  <!-- ============ Historie ============ -->
+  <section class="view" id="view-history">
+    <div class="card">
+      <h2>Vývoj hodnoty</h2>
+      <svg class="chart" id="historyChart" viewBox="0 0 320 180" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+    <div class="btn-row">
+      <button class="btn block" id="btnSnapshot">Uložit dnešní snímek</button>
+    </div>
+    <div class="card">
+      <h2>Snímky</h2>
+      <div id="snapList"></div>
+    </div>
+  </section>
+
+  <!-- ============ Nastavení ============ -->
+  <section class="view" id="view-settings">
+    <div class="card">
+      <h2>Stahování cen</h2>
+      <div class="field">
+        <label for="proxyInput">CORS proxy pro Yahoo Finance</label>
+        <input id="proxyInput" type="url" autocomplete="off">
+      </div>
+      <p class="hint">Kurzy měn jdou přímo z api.frankfurter.dev (ECB). Ceny tickerů z Yahoo Finance vyžadují proxy — výchozí je corsproxy.io, alternativa: https://api.allorigins.win/raw?url=</p>
+      <button class="btn block" id="btnSaveSettings">Uložit nastavení</button>
+    </div>
+
+    <div class="card">
+      <h2>Záloha dat</h2>
+      <p class="hint" style="margin-top:0">Data žijí jen v tomto prohlížeči (localStorage). Pravidelně exportuj zálohu.</p>
+      <div class="btn-row" style="margin-bottom:0">
+        <button class="btn" id="btnExport">Exportovat JSON</button>
+        <button class="btn" id="btnImport">Importovat JSON</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json" hidden>
+    </div>
+
+    <div class="card">
+      <h2>Aplikace</h2>
+      <button class="btn block" id="btnInstall" hidden>Nainstalovat na plochu</button>
+      <button class="btn block" id="btnSample">Načíst ukázková data</button>
+      <div style="height:10px"></div>
+      <button class="btn danger block" id="btnWipe">Smazat všechna data</button>
+      <p class="hint" style="margin-bottom:0">Jmění v1 · data neopouští tvoje zařízení (kromě dotazů na ceny).</p>
+    </div>
+  </section>
+</main>
+
+<!-- ============ Modal: add/edit holding ============ -->
+<div class="sheet-backdrop" id="sheetBackdrop"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="grip"></div>
+  <h3 id="sheetTitle">Nová pozice</h3>
+
+  <div class="field">
+    <label for="fName">Název</label>
+    <input id="fName" type="text" placeholder="např. iShares MSCI World" autocomplete="off">
+  </div>
+  <div class="field-row">
+    <div class="field">
+      <label for="fType">Typ</label>
+      <select id="fType"></select>
+    </div>
+    <div class="field">
+      <label for="fPlatform">Platforma</label>
+      <input id="fPlatform" type="text" list="platformList" placeholder="Portu, Patria…" autocomplete="off">
+      <datalist id="platformList">
+        <option value="Portu"><option value="Patria Finance"><option value="XTB">
+        <option value="Degiro"><option value="Fio banka"><option value="Air Bank">
+        <option value="Raiffeisenbank"><option value="ČSOB"><option value="Conseq">
+      </datalist>
+    </div>
+  </div>
+
+  <!-- priced assets -->
+  <div id="pricedFields">
+    <div class="field-row">
+      <div class="field">
+        <label for="fTicker">Ticker (Yahoo)</label>
+        <input id="fTicker" type="text" placeholder="IWDA.AS, CEZ.PR…" autocomplete="off" autocapitalize="characters">
+      </div>
+      <div class="field">
+        <label for="fQuantity">Počet kusů</label>
+        <input id="fQuantity" type="text" inputmode="decimal" placeholder="10">
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="fPrice">Cena za kus</label>
+        <input id="fPrice" type="text" inputmode="decimal" placeholder="105,20">
+      </div>
+      <div class="field">
+        <label for="fCurrency">Měna</label>
+        <select id="fCurrency">
+          <option>CZK</option><option>EUR</option><option>USD</option><option>GBP</option><option>CHF</option><option>PLN</option>
+        </select>
+      </div>
+    </div>
+    <p class="hint">S tickerem se cena i měna doplní při aktualizaci samy. Pražská burza má příponu .PR (CEZ.PR).</p>
+  </div>
+
+  <!-- balance assets -->
+  <div id="balanceFields">
+    <div class="field-row">
+      <div class="field">
+        <label for="fBalance">Aktuální hodnota</label>
+        <input id="fBalance" type="text" inputmode="decimal" placeholder="150 000">
+      </div>
+      <div class="field">
+        <label for="fCurrency2">Měna</label>
+        <select id="fCurrency2">
+          <option>CZK</option><option>EUR</option><option>USD</option><option>GBP</option><option>CHF</option><option>PLN</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="fRate">Úrok % p.a. <span style="opacity:.6">(volitelné)</span></label>
+        <input id="fRate" type="text" inputmode="decimal" placeholder="4,1">
+      </div>
+      <div class="field" id="maturityField">
+        <label for="fMaturity">Splatnost <span style="opacity:.6">(volitelné)</span></label>
+        <input id="fMaturity" type="date">
+      </div>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="fInvested">Vloženo celkem (Kč) <span style="opacity:.6">— pro výpočet zisku</span></label>
+    <input id="fInvested" type="text" inputmode="decimal" placeholder="120 000">
+  </div>
+  <div class="field">
+    <label for="fNote">Poznámka</label>
+    <textarea id="fNote" placeholder=""></textarea>
+  </div>
+
+  <div class="btn-row" style="margin-bottom:8px">
+    <button class="btn primary" id="btnSaveHolding">Uložit pozici</button>
+    <button class="btn" id="btnCancelHolding">Zrušit</button>
+  </div>
+  <button class="btn danger block" id="btnDeleteHolding" hidden>Smazat pozici</button>
+</div>
+
+<div id="toast" role="status"></div>
+
+<nav>
+  <button data-view="overview" class="active"><span class="ico">◈</span>Přehled</button>
+  <button data-view="holdings"><span class="ico">☰</span>Pozice</button>
+  <button data-view="history"><span class="ico">↗</span>Historie</button>
+  <button data-view="settings"><span class="ico">⚙</span>Nastavení</button>
+</nav>
+<script>
+"use strict";
+/* =====================================================================
+ * Jmění — personal investment monitor (offline-first PWA)
+ * Data lives in localStorage only. UI strings in Czech, code in English.
+ * =================================================================== */
+
+/* ---------- Constants ---------- */
+const STORAGE_KEY = "jmeni.v1";
+const DEFAULT_PROXY = "https://corsproxy.io/?url=";
+const FX_API = "https://api.frankfurter.dev/v1/latest";
+
+const TYPES = {
+  etf:     { label: "ETF / fondy",        color: "#E3B341", priced: true },
+  stock:   { label: "Akcie",              color: "#7FB3FF", priced: true },
+  crypto:  { label: "Krypto",             color: "#F0637A", priced: true },
+  savings: { label: "Spořicí účty",       color: "#4CC38A", priced: false },
+  bond:    { label: "Dluhopisy",          color: "#B48EAD", priced: false, maturity: true },
+  dip:     { label: "DIP",                color: "#F0A35E", priced: false },
+  term:    { label: "Termínované vklady", color: "#5AC8C8", priced: false, maturity: true },
+  cash:    { label: "Hotovost / jiné",    color: "#8B95A9", priced: false },
+};
+const TYPE_ORDER = Object.keys(TYPES);
+
+/* ---------- State & storage (in-memory fallback for sandboxed previews) ---------- */
+let memoryStore = null;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { /* localStorage unavailable — fall through */ }
+  return memoryStore || {
+    settings: { proxy: DEFAULT_PROXY, baseCurrency: "CZK" },
+    fx: { rates: {}, updated: null },   // rates: 1 unit of currency -> CZK
+    holdings: [],
+    snapshots: [],                      // { date: "YYYY-MM-DD", total, invested }
+  };
+}
+
+function saveState() {
+  memoryStore = state;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch (e) { /* private mode or sandbox — in-memory only */ }
+}
+
+let state = loadState();
+
+/* ---------- Formatting helpers (cs-CZ) ---------- */
+const fmtCZK = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 0 });
+const fmtPct = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const fmtNum = new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 4 });
+
+/* Base display currency. Snapshots and per-holding CZK values stay in CZK
+ * internally; conversion to the selected base currency is display-only. */
+const SYMBOL = { CZK: "Kč", EUR: "€", USD: "$" };
+function baseCur() { return state.settings.baseCurrency || "CZK"; }
+function effectiveBase() {
+  const b = baseCur();
+  return (b === "CZK" || state.fx.rates[b] > 0) ? b : "CZK"; // fall back until FX arrives
+}
+function toBase(nCzk) {
+  const b = effectiveBase();
+  return b === "CZK" ? nCzk : nCzk / state.fx.rates[b];
+}
+function money(n) { return fmtCZK.format(Math.round(toBase(n))) + " " + SYMBOL[effectiveBase()]; }
+function signMoney(n) {
+  const v = toBase(n);
+  return (v >= 0 ? "+" : "−") + fmtCZK.format(Math.round(Math.abs(v))) + " " + SYMBOL[effectiveBase()];
+}
+function signPct(n) { return (n >= 0 ? "+" : "−") + fmtPct.format(Math.abs(n)) + " %"; }
+function todayISO() { return new Date().toISOString().slice(0, 10); }
+function fmtDate(iso) {
+  const [y, m, d] = iso.split("-");
+  return `${Number(d)}. ${Number(m)}. ${y}`;
+}
+function parseNum(str) {
+  if (str === null || str === undefined) return null;
+  const s = String(str).replace(/\s/g, "").replace(",", ".");
+  if (s === "") return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function plural(n, one, few, many) {
+  if (n === 1) return one;
+  if (n >= 2 && n <= 4) return few;
+  return many;
+}
+
+/* ---------- Valuation ---------- */
+function fxRate(currency) {
+  if (currency === "CZK") return 1;
+  return state.fx.rates[currency] ?? null;
+}
+
+// Returns { czk, missingFx, native } — czk is null when FX rate is unknown.
+function holdingValue(h) {
+  const native = (h.quantity != null && h.price != null)
+    ? h.quantity * h.price
+    : (h.balance ?? 0);
+  const rate = fxRate(h.currency || "CZK");
+  if (rate === null) return { czk: null, missingFx: true, native };
+  return { czk: native * rate, missingFx: false, native };
+}
+
+function totals() {
+  let total = 0, invested = 0, missing = [];
+  for (const h of state.holdings) {
+    const v = holdingValue(h);
+    if (v.czk === null) { missing.push(h); continue; }
+    total += v.czk;
+    invested += h.invested ?? 0;
+  }
+  return { total, invested, missing };
+}
+
+/* ---------- Views / navigation ---------- */
+const views = ["overview", "holdings", "history", "settings"];
+function showView(name) {
+  views.forEach(v => {
+    document.getElementById("view-" + v).classList.toggle("active", v === name);
+  });
+  document.querySelectorAll("nav button").forEach(b =>
+    b.classList.toggle("active", b.dataset.view === name));
+  if (name === "overview") renderOverview();
+  if (name === "holdings") renderHoldings();
+  if (name === "history") renderHistory();
+  if (name === "settings") renderSettings();
+}
+document.querySelectorAll("nav button").forEach(b =>
+  b.addEventListener("click", () => showView(b.dataset.view)));
+
+/* ---------- Toast ---------- */
+let toastTimer = null;
+function toast(msg, ms = 2600) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), ms);
+}
+
+/* ---------- Render: Přehled ---------- */
+function renderOverview() {
+  const { total, invested, missing } = totals();
+  const pl = total - invested;
+  const plPct = invested > 0 ? (pl / invested) * 100 : 0;
+
+  document.getElementById("totalValue").textContent = fmtCZK.format(Math.round(toBase(total)));
+  document.getElementById("totalCur").textContent = SYMBOL[effectiveBase()];
+
+  const plEl = document.getElementById("totalPl");
+  if (invested > 0) {
+    plEl.className = "pl " + (pl >= 0 ? "up" : "down");
+    plEl.innerHTML = `<span class="abs">${esc(signMoney(pl))}</span><span class="pct">${esc(signPct(plPct))}</span>`;
+  } else {
+    plEl.className = "pl"; plEl.textContent = "";
+  }
+  document.getElementById("totalSub").textContent =
+    invested > 0 ? `Vloženo ${money(invested)} · ${state.holdings.length} ${plural(state.holdings.length, "pozice", "pozice", "pozic")}` : `${state.holdings.length} ${plural(state.holdings.length, "pozice", "pozice", "pozic")}`;
+
+  // Banners: per-holding missing FX + base currency fallback
+  const banners = [];
+  if (missing.length)
+    banners.push(`<div class="banner">U ${missing.length} ${plural(missing.length, "pozice", "pozic", "pozic")} chybí kurz měny — ${missing.length === 1 ? "není v součtu" : "nejsou v součtu"}. Klepni na „Aktualizovat ceny“.</div>`);
+  if (baseCur() !== effectiveBase())
+    banners.push(`<div class="banner">Kurz pro ${baseCur()} zatím chybí — hodnoty jsou v Kč. Klepni na „Aktualizovat ceny“.</div>`);
+  document.getElementById("fxBanner").innerHTML = banners.join("");
+
+  renderSparkline();
+  renderAllocation(total);
+  renderPlatforms();
+}
+
+function renderSparkline() {
+  const svg = document.getElementById("sparkline");
+  const snaps = state.snapshots;
+  if (snaps.length < 2) { svg.innerHTML = ""; svg.style.display = "none"; return; }
+  svg.style.display = "block";
+  const W = 320, H = 56, pad = 4;
+  const vals = snaps.map(s => s.total);
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const span = (max - min) || 1;
+  const pts = vals.map((v, i) => {
+    const x = pad + (i / (vals.length - 1)) * (W - 2 * pad);
+    const y = H - pad - ((v - min) / span) * (H - 2 * pad);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  svg.innerHTML =
+    `<polygon class="fill" points="${pad},${H - pad} ${pts.join(" ")} ${W - pad},${H - pad}"></polygon>` +
+    `<polyline points="${pts.join(" ")}"></polyline>`;
+}
+
+function renderAllocation(total) {
+  const card = document.getElementById("allocCard");
+  const byType = {};
+  for (const h of state.holdings) {
+    const v = holdingValue(h);
+    if (v.czk === null) continue;
+    byType[h.type] = (byType[h.type] || 0) + v.czk;
+  }
+  const entries = TYPE_ORDER.filter(t => byType[t] > 0).map(t => [t, byType[t]]);
+  if (!entries.length || total <= 0) { card.style.display = "none"; return; }
+  card.style.display = "block";
+
+  document.getElementById("allocBar").innerHTML = entries.map(([t, v]) =>
+    `<span style="width:${(v / total * 100).toFixed(2)}%;background:${TYPES[t].color}"></span>`).join("");
+  document.getElementById("allocLegend").innerHTML = entries.map(([t, v]) =>
+    `<div class="item"><span class="dot" style="background:${TYPES[t].color}"></span>` +
+    `${esc(TYPES[t].label)}<span class="val">${fmtPct.format(v / total * 100)} %</span></div>`).join("");
+}
+
+function renderPlatforms() {
+  const card = document.getElementById("platCard");
+  const byPlat = {};
+  for (const h of state.holdings) {
+    const v = holdingValue(h);
+    if (v.czk === null) continue;
+    const p = h.platform || "Neuvedeno";
+    byPlat[p] = (byPlat[p] || 0) + v.czk;
+  }
+  const entries = Object.entries(byPlat).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) { card.style.display = "none"; return; }
+  card.style.display = "block";
+  document.getElementById("platList").innerHTML = entries.map(([p, v]) =>
+    `<div class="plat-row"><span>${esc(p)}</span><span class="v">${esc(money(v))}</span></div>`).join("");
+}
+
+/* ---------- Render: Pozice ---------- */
+function renderHoldings() {
+  const wrap = document.getElementById("holdingsList");
+  if (!state.holdings.length) {
+    wrap.innerHTML = `<div class="empty"><span class="coin">◉</span>
+      <p>Zatím žádné pozice.<br>Přidej první ETF, spořicí účet nebo dluhopis.</p></div>`;
+    return;
+  }
+  let html = "";
+  for (const t of TYPE_ORDER) {
+    const items = state.holdings.filter(h => h.type === t);
+    if (!items.length) continue;
+    let groupSum = 0, groupHasMissing = false;
+    const rows = items.map(h => {
+      const v = holdingValue(h);
+      if (v.czk !== null) groupSum += v.czk; else groupHasMissing = true;
+      const metaBits = [];
+      if (h.platform) metaBits.push(esc(h.platform));
+      if (h.quantity != null && h.price != null)
+        metaBits.push(`${fmtNum.format(h.quantity)} ks × ${fmtNum.format(h.price)} ${esc(h.currency)}`);
+      else if (h.currency !== "CZK")
+        metaBits.push(`${fmtNum.format(v.native)} ${esc(h.currency)}`);
+      if (h.rate != null) metaBits.push(`${fmtPct.format(h.rate)} % p.a.`);
+      if (h.maturity) metaBits.push(`do ${fmtDate(h.maturity)}`);
+
+      let deltaHtml = "";
+      if (h.invested != null && v.czk !== null && h.invested > 0) {
+        const d = v.czk - h.invested;
+        deltaHtml = `<div class="delta ${d >= 0 ? "up" : "down"}">${esc(signMoney(d))}</div>`;
+      }
+      const valHtml = v.czk === null
+        ? `<div class="value">?<span class="badge">chybí kurz</span></div>`
+        : `<div class="value">${esc(money(v.czk))}</div>`;
+      return `<button class="holding" data-id="${h.id}">
+        <div class="info">
+          <div class="name">${esc(h.name)}</div>
+          <div class="meta">${metaBits.join(" · ")}</div>
+        </div>
+        <div class="nums">${valHtml}${deltaHtml}</div>
+      </button>`;
+    }).join("");
+    html += `<div class="group-title"><span class="dot" style="background:${TYPES[t].color}"></span>
+      ${esc(TYPES[t].label)}<span class="sum">${groupHasMissing ? "≥ " : ""}${esc(money(groupSum))}</span></div>` + rows;
+  }
+  wrap.innerHTML = html;
+  wrap.querySelectorAll(".holding").forEach(el =>
+    el.addEventListener("click", () => openSheet(el.dataset.id)));
+}
+
+/* ---------- Render: Historie ---------- */
+function renderHistory() {
+  const svg = document.getElementById("historyChart");
+  const snaps = state.snapshots;
+  if (snaps.length < 2) {
+    svg.innerHTML = `<text x="160" y="95" text-anchor="middle" class="axis-label">Ulož aspoň dva snímky a uvidíš graf.</text>`;
+  } else {
+    const W = 320, H = 180, padL = 8, padR = 8, padT = 16, padB = 20;
+    const vals = snaps.map(s => s.total);
+    const min = Math.min(...vals), max = Math.max(...vals);
+    const span = (max - min) || 1;
+    const pts = vals.map((v, i) => {
+      const x = padL + (i / (vals.length - 1)) * (W - padL - padR);
+      const y = H - padB - ((v - min) / span) * (H - padT - padB);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    svg.innerHTML =
+      `<line class="grid" x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}"></line>` +
+      `<line class="grid" x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}"></line>` +
+      `<text x="${padL}" y="${padT - 5}" class="axis-label">${esc(money(max))}</text>` +
+      `<text x="${padL}" y="${H - padB + 13}" class="axis-label">${esc(money(min))}</text>` +
+      `<text x="${W - padR}" y="${H - padB + 13}" text-anchor="end" class="axis-label">${esc(fmtDate(snaps[snaps.length - 1].date))}</text>` +
+      `<polyline points="${pts.join(" ")}"></polyline>`;
+  }
+
+  const list = document.getElementById("snapList");
+  if (!snaps.length) {
+    list.innerHTML = `<p class="hint" style="margin:0">Snímek se ukládá tlačítkem výše a automaticky po každé aktualizaci cen (max. jeden za den).</p>`;
+    return;
+  }
+  const rows = [...snaps].reverse().map((s, ri) => {
+    const i = snaps.length - 1 - ri;
+    const prev = i > 0 ? snaps[i - 1].total : null;
+    let diffHtml = `<span class="diff"></span>`;
+    if (prev !== null) {
+      const d = s.total - prev;
+      diffHtml = `<span class="diff ${d >= 0 ? "up" : "down"}">${esc(signMoney(d))}</span>`;
+    }
+    return `<div class="snap-row"><span class="d">${esc(fmtDate(s.date))}</span>` +
+      `<span class="t">${esc(money(s.total))}</span>${diffHtml}` +
+      `<button class="x" data-date="${s.date}" aria-label="Smazat snímek">×</button></div>`;
+  }).join("");
+  list.innerHTML = rows;
+  list.querySelectorAll(".x").forEach(btn => btn.addEventListener("click", () => {
+    state.snapshots = state.snapshots.filter(s => s.date !== btn.dataset.date);
+    saveState(); renderHistory();
+  }));
+}
+
+function upsertSnapshot() {
+  const { total, invested, missing } = totals();
+  if (!state.holdings.length) { toast("Není co ukládat — přidej nejdřív pozice."); return; }
+  if (missing.length) { toast("Snímek neuložen: u některých pozic chybí kurz měny."); return; }
+  const date = todayISO();
+  const existing = state.snapshots.find(s => s.date === date);
+  if (existing) { existing.total = total; existing.invested = invested; }
+  else {
+    state.snapshots.push({ date, total, invested });
+    state.snapshots.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  saveState();
+}
+
+/* ---------- Render: Nastavení ---------- */
+function renderSettings() {
+  document.getElementById("proxyInput").value = state.settings.proxy || "";
+}
+
+/* ---------- Add / edit sheet ---------- */
+const sheet = document.getElementById("sheet");
+const backdrop = document.getElementById("sheetBackdrop");
+let editingId = null;
+
+// Populate type select once
+document.getElementById("fType").innerHTML = TYPE_ORDER.map(t =>
+  `<option value="${t}">${esc(TYPES[t].label)}</option>`).join("");
+
+function syncTypeFields() {
+  const t = document.getElementById("fType").value;
+  const priced = !!TYPES[t].priced;
+  document.getElementById("pricedFields").style.display = priced ? "block" : "none";
+  document.getElementById("balanceFields").style.display = priced ? "none" : "block";
+  document.getElementById("maturityField").style.display = TYPES[t].maturity ? "block" : "none";
+}
+document.getElementById("fType").addEventListener("change", syncTypeFields);
+
+function openSheet(id) {
+  editingId = id || null;
+  const h = id ? state.holdings.find(x => x.id === id) : null;
+  document.getElementById("sheetTitle").textContent = h ? "Upravit pozici" : "Nová pozice";
+  document.getElementById("btnDeleteHolding").hidden = !h;
+
+  document.getElementById("fName").value = h?.name ?? "";
+  document.getElementById("fType").value = h?.type ?? "etf";
+  document.getElementById("fPlatform").value = h?.platform ?? "";
+  document.getElementById("fTicker").value = h?.ticker ?? "";
+  document.getElementById("fQuantity").value = h?.quantity ?? "";
+  document.getElementById("fPrice").value = h?.price ?? "";
+  document.getElementById("fBalance").value = h?.balance ?? "";
+  document.getElementById("fCurrency").value = h?.currency ?? "CZK";
+  document.getElementById("fCurrency2").value = h?.currency ?? "CZK";
+  document.getElementById("fRate").value = h?.rate ?? "";
+  document.getElementById("fMaturity").value = h?.maturity ?? "";
+  document.getElementById("fInvested").value = h?.invested ?? "";
+  document.getElementById("fNote").value = h?.note ?? "";
+
+  syncTypeFields();
+  backdrop.classList.add("open");
+  sheet.classList.add("open");
+  document.getElementById("fName").focus();
+}
+
+function closeSheet() {
+  backdrop.classList.remove("open");
+  sheet.classList.remove("open");
+  editingId = null;
+}
+backdrop.addEventListener("click", closeSheet);
+document.getElementById("btnCancelHolding").addEventListener("click", closeSheet);
+
+document.getElementById("btnSaveHolding").addEventListener("click", () => {
+  const name = document.getElementById("fName").value.trim();
+  if (!name) { toast("Vyplň název pozice."); return; }
+  const type = document.getElementById("fType").value;
+  const priced = !!TYPES[type].priced;
+
+  const h = editingId ? state.holdings.find(x => x.id === editingId) : { id: uid() };
+  h.name = name;
+  h.type = type;
+  h.platform = document.getElementById("fPlatform").value.trim();
+  h.invested = parseNum(document.getElementById("fInvested").value);
+  h.note = document.getElementById("fNote").value.trim();
+
+  if (priced) {
+    h.ticker = document.getElementById("fTicker").value.trim().toUpperCase() || null;
+    h.quantity = parseNum(document.getElementById("fQuantity").value);
+    h.price = parseNum(document.getElementById("fPrice").value);
+    h.currency = document.getElementById("fCurrency").value;
+    h.balance = null; h.rate = null; h.maturity = null;
+    if (h.quantity == null || (h.price == null && !h.ticker)) {
+      toast("Vyplň počet kusů a cenu, nebo aspoň ticker."); return;
+    }
+  } else {
+    h.balance = parseNum(document.getElementById("fBalance").value);
+    h.currency = document.getElementById("fCurrency2").value;
+    h.rate = parseNum(document.getElementById("fRate").value);
+    h.maturity = TYPES[type].maturity ? (document.getElementById("fMaturity").value || null) : null;
+    h.ticker = null; h.quantity = null; h.price = null;
+    if (h.balance == null) { toast("Vyplň aktuální hodnotu."); return; }
+  }
+
+  if (!editingId) state.holdings.push(h);
+  saveState();
+  closeSheet();
+  renderHoldings(); renderOverview();
+  toast(editingId ? "Pozice upravena." : "Pozice přidána.");
+});
+
+document.getElementById("btnDeleteHolding").addEventListener("click", () => {
+  const h = state.holdings.find(x => x.id === editingId);
+  if (!h) return;
+  if (!confirm(`Smazat pozici „${h.name}“?`)) return;
+  state.holdings = state.holdings.filter(x => x.id !== editingId);
+  saveState();
+  closeSheet();
+  renderHoldings(); renderOverview();
+  toast("Pozice smazána.");
+});
+
+document.getElementById("btnAdd").addEventListener("click", () => openSheet(null));
+document.getElementById("btnAddOverview").addEventListener("click", () => openSheet(null));
+
+/* ---------- Price & FX refresh ---------- */
+async function fetchFx() {
+  // Holdings' currencies + both switcher currencies, so Kč/€/$ always works.
+  const currencies = [...new Set(
+    [...state.holdings.map(h => h.currency), "EUR", "USD"]
+      .filter(c => c && c !== "CZK"))];
+  const url = `${FX_API}?base=CZK&symbols=${currencies.join(",")}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("FX HTTP " + res.status);
+  const data = await res.json();
+  for (const [cur, r] of Object.entries(data.rates || {})) {
+    if (r > 0) state.fx.rates[cur] = 1 / r; // invert: 1 unit -> CZK
+  }
+  state.fx.updated = new Date().toISOString();
+  return { ok: true };
+}
+
+async function fetchTickerPrice(ticker) {
+  const target = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=5d`;
+  const proxy = state.settings.proxy || DEFAULT_PROXY;
+  const url = proxy ? proxy + encodeURIComponent(target) : target;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const data = await res.json();
+  const meta = data?.chart?.result?.[0]?.meta;
+  const price = meta?.regularMarketPrice;
+  if (typeof price !== "number") throw new Error("no price");
+  return { price, currency: meta.currency || null };
+}
+
+async function refreshAll() {
+  const btn = document.getElementById("btnRefresh");
+  btn.disabled = true;
+  btn.textContent = "Aktualizuji…";
+  const errors = [];
+  let updated = 0;
+
+  const tickered = state.holdings.filter(h => h.ticker);
+  // Sequential requests keep the free proxy happy.
+  for (const h of tickered) {
+    try {
+      const { price, currency } = await fetchTickerPrice(h.ticker);
+      h.price = price;
+      if (currency) {
+        // Yahoo reports LSE prices in pence as GBp — convert to GBP.
+        if (currency === "GBp") { h.price = price / 100; h.currency = "GBP"; }
+        else h.currency = currency;
+      }
+      h.priceUpdated = new Date().toISOString();
+      updated++;
+    } catch (e) {
+      errors.push(h.ticker);
+    }
+  }
+
+  try { await fetchFx(); }
+  catch (e) { errors.push("kurzy měn"); }
+
+  saveState();
+  const { missing } = totals();
+  if (!missing.length && state.holdings.length) upsertSnapshot();
+
+  renderOverview(); renderHoldings();
+  btn.disabled = false;
+  btn.textContent = "Aktualizovat ceny";
+
+  if (!tickered.length && errors.length === 0) toast("Kurzy měn aktualizovány.");
+  else if (errors.length) toast(`Aktualizováno ${updated}/${tickered.length}. Nešlo: ${errors.join(", ")}.`, 4200);
+  else toast(`Aktualizováno ${updated} cen a kurzy měn.`);
+}
+document.getElementById("btnRefresh").addEventListener("click", refreshAll);
+
+/* ---------- Base currency switcher ---------- */
+async function setBaseCurrency(cur) {
+  if (cur !== "CZK" && !(state.fx.rates[cur] > 0)) {
+    try {
+      const res = await fetch(`${FX_API}?base=CZK&symbols=${cur}`);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      const r = data.rates?.[cur];
+      if (!(r > 0)) throw new Error("no rate");
+      state.fx.rates[cur] = 1 / r;
+      state.fx.updated = new Date().toISOString();
+    } catch (e) {
+      toast(`Kurz ${cur} se nepodařilo stáhnout — zkus „Aktualizovat ceny“.`);
+      return;
+    }
+  }
+  state.settings.baseCurrency = cur;
+  saveState();
+  renderCurSeg();
+  renderOverview();
+  toast(cur === "CZK" ? "Zobrazuji v korunách."
+    : `Zobrazuji v ${cur === "EUR" ? "eurech" : "dolarech"} — přepočet kurzem ECB, snímky zůstávají v Kč.`, 3400);
+}
+function renderCurSeg() {
+  document.querySelectorAll("#curSeg button").forEach(b =>
+    b.classList.toggle("active", b.dataset.cur === baseCur()));
+}
+document.querySelectorAll("#curSeg button").forEach(b =>
+  b.addEventListener("click", () => setBaseCurrency(b.dataset.cur)));
+document.getElementById("btnSnapshot").addEventListener("click", () => {
+  upsertSnapshot(); renderHistory(); toast("Snímek uložen.");
+});
+
+/* ---------- Settings actions ---------- */
+document.getElementById("btnSaveSettings").addEventListener("click", () => {
+  state.settings.proxy = document.getElementById("proxyInput").value.trim();
+  saveState();
+  toast("Nastavení uloženo.");
+});
+
+document.getElementById("btnExport").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `jmeni-zaloha-${todayISO()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+document.getElementById("btnImport").addEventListener("click", () =>
+  document.getElementById("importFile").click());
+document.getElementById("importFile").addEventListener("change", (ev) => {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!Array.isArray(data.holdings)) throw new Error("bad format");
+      state = {
+        settings: data.settings || { proxy: DEFAULT_PROXY },
+        fx: data.fx || { rates: {}, updated: null },
+        holdings: data.holdings,
+        snapshots: Array.isArray(data.snapshots) ? data.snapshots : [],
+      };
+      saveState();
+      renderOverview(); renderHoldings(); renderHistory(); renderSettings();
+      showView("overview");
+      toast(`Import hotov: ${state.holdings.length} ${plural(state.holdings.length, "pozice", "pozice", "pozic")}.`);
+    } catch (e) {
+      toast("Import selhal — soubor není platná záloha Jmění.");
+    }
+  };
+  reader.readAsText(file);
+  ev.target.value = "";
+});
+
+document.getElementById("btnWipe").addEventListener("click", () => {
+  if (!confirm("Opravdu smazat všechna data? Tohle nejde vrátit.")) return;
+  state = { settings: { proxy: DEFAULT_PROXY }, fx: { rates: {}, updated: null }, holdings: [], snapshots: [] };
+  saveState();
+  renderOverview(); renderHoldings(); renderHistory(); renderSettings();
+  toast("Data smazána.");
+});
+
+document.getElementById("btnSample").addEventListener("click", () => {
+  if (state.holdings.length && !confirm("Ukázková data nahradí ta současná. Pokračovat?")) return;
+  state.holdings = [
+    { id: uid(), name: "iShares Core MSCI World", type: "etf", platform: "Degiro", currency: "EUR",
+      ticker: "IWDA.AS", quantity: 25, price: null, balance: null, invested: 52000, rate: null, maturity: null, note: "" },
+    { id: uid(), name: "ČEZ", type: "stock", platform: "Patria Finance", currency: "CZK",
+      ticker: "CEZ.PR", quantity: 40, price: null, balance: null, invested: 42000, rate: null, maturity: null, note: "" },
+    { id: uid(), name: "Spořicí účet", type: "savings", platform: "Air Bank", currency: "CZK",
+      ticker: null, quantity: null, price: null, balance: 180000, invested: 180000, rate: 3.5, maturity: null, note: "" },
+    { id: uid(), name: "Protiinflační dluhopis", type: "bond", platform: "MF ČR", currency: "CZK",
+      ticker: null, quantity: null, price: null, balance: 105000, invested: 100000, rate: null, maturity: "2028-12-31", note: "" },
+    { id: uid(), name: "DIP — indexová strategie", type: "dip", platform: "Portu", currency: "CZK",
+      ticker: null, quantity: null, price: null, balance: 61000, invested: 54000, rate: null, maturity: null, note: "" },
+  ];
+  state.snapshots = [];
+  saveState();
+  renderOverview(); renderHoldings(); renderHistory();
+  showView("overview");
+  toast("Ukázková data načtena. Klepni na „Aktualizovat ceny“.");
+});
+
+/* ---------- Install prompt (PWA) ---------- */
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  document.getElementById("btnInstall").hidden = false;
+});
+document.getElementById("btnInstall").addEventListener("click", async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  await deferredInstall.userChoice;
+  deferredInstall = null;
+  document.getElementById("btnInstall").hidden = true;
+});
+
+/* ---------- Service worker ---------- */
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", () =>
+    navigator.serviceWorker.register("sw.js").catch(() => { /* offline mode unavailable */ }));
+}
+
+/* ---------- Init ---------- */
+document.getElementById("headerDate").textContent =
+  new Date().toLocaleDateString("cs-CZ", { day: "numeric", month: "long", year: "numeric" });
+renderCurSeg();
+renderOverview();
+renderHoldings();
+</script>
+</body>
+</html>
